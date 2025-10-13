@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Media Compressor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen py-8 px-4">
+    <div class="max-w-3xl mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Media Compressor</h1>
+            <p class="text-gray-600">Compress images and videos to your desired size</p>
+        </div>
+
+        <!-- Main Card -->
+        <div class="bg-white rounded-lg shadow-lg p-8">
+            <!-- File Upload Area -->
+            <div id="uploadArea" class="border-3 border-dashed border-gray-300 rounded-lg p-12 text-center cursor-pointer hover:border-blue-500 transition-colors duration-200">
+                <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" stroke="currentColor" fill="none" viewBox="0 0 48 48">
+                    <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <p class="text-lg font-medium text-gray-700 mb-2">Drop your file here or click to browse</p>
+                <p class="text-sm text-gray-500">Supports: JPEG, PNG, WEBP, MP4, MOV, WEBM</p>
+                <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" class="hidden">
+            </div>
+
+            <!-- File Info Section (Hidden by default) -->
+            <div id="fileInfo" class="hidden mt-6 p-4 bg-blue-50 rounded-lg">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="font-medium text-gray-700">File Name:</span>
+                    <span id="fileName" class="text-gray-900"></span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-gray-700">Original Size:</span>
+                    <span id="fileSize" class="text-gray-900 font-semibold"></span>
+                </div>
+            </div>
+
+            <!-- Target Size Input (Hidden by default) -->
+            <div id="targetSizeSection" class="hidden mt-6">
+                <label for="targetSize" class="block text-sm font-medium text-gray-700 mb-2">
+                    Target Compressed Size (MB)
+                </label>
+                <input type="number" id="targetSize" step="0.1" min="0.1" 
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Enter target size in MB">
+                <p class="text-xs text-gray-500 mt-1">Enter the maximum size you want for the compressed file</p>
+            </div>
+
+            <!-- Compress Button (Hidden by default) -->
+            <button id="compressBtn" class="hidden w-full mt-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed">
+                Compress File
+            </button>
+
+            <!-- Progress Section (Hidden by default) -->
+            <div id="progressSection" class="hidden mt-6">
+                <div class="flex items-center justify-center mb-4">
+                    <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+                </div>
+                <p id="progressText" class="text-center text-gray-700 font-medium">Processing...</p>
+                <div id="ffmpegLogs" class="mt-4 p-3 bg-gray-100 rounded text-xs font-mono text-gray-600 max-h-32 overflow-y-auto hidden"></div>
+            </div>
+
+            <!-- Results Section (Hidden by default) -->
+            <div id="resultsSection" class="hidden mt-6">
+                <div class="bg-green-50 rounded-lg p-6 mb-4">
+                    <h3 class="text-lg font-semibold text-green-800 mb-4">Compression Complete!</h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-700">Compressed Size:</span>
+                            <span id="compressedSize" class="font-semibold text-gray-900"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-700">Size Reduction:</span>
+                            <span id="reductionPercent" class="font-semibold text-green-600"></span>
+                        </div>
+                    </div>
+                </div>
+                <button id="downloadBtn" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200">
+                    Download Compressed File
+                </button>
+                <button id="resetBtn" class="w-full mt-3 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-3 px-6 rounded-lg transition-colors duration-200">
+                    Compress Another File
+                </button>
+            </div>
+
+            <!-- Error Section (Hidden by default) -->
+            <div id="errorSection" class="hidden mt-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+                <p class="text-red-800" id="errorText"></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.7/dist/umd/ffmpeg.js"></script>
+    <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+
+    <script>
+        // Global variables
+        let selectedFile = null;
+        let compressedBlob = null;
+        let ffmpeg = null;
+        let ffmpegLoaded = false;
+
+        // DOM elements
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const targetSizeSection = document.getElementById('targetSizeSection');
+        const targetSize = document.getElementById('targetSize');
+        const compressBtn = document.getElementById('compressBtn');
+        const progressSection = document.getElementById('progressSection');
+        const progressText = document.getElementById('progressText');
+        const ffmpegLogs = document.getElementById('ffmpegLogs');
+        const resultsSection = document.getElementById('resultsSection');
+        const compressedSize = document.getElementById('compressedSize');
+        const reductionPercent = document.getElementById('reductionPercent');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const errorSection = document.getElementById('errorSection');
+        const errorText = document.getElementById('errorText');
+
+        // Event listeners
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', handleDragOver);
+        uploadArea.addEventListener('drop', handleDrop);
+        fileInput.addEventListener('change', handleFileSelect);
+        targetSize.addEventListener('input', validateInputs);
+        compressBtn.addEventListener('click', handleCompress);
+        downloadBtn.addEventListener('click', handleDownload);
+        resetBtn.addEventListener('click', resetApp);
+
+        // Drag and drop handlers
+        function handleDragOver(e) {
+            e.preventDefault();
+            uploadArea.classList.add('border-blue-500');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('border-blue-500');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                processFile(files[0]);
+            }
+        }
+
+        // File selection handler
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            if (files.length > 0) {
+                processFile(files[0]);
+            }
+        }
+
+        // Process selected file
+        function processFile(file) {
+            hideError();
+            
+            // Validate file type
+            const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'];
+            if (!validTypes.includes(file.type)) {
+                showError('Unsupported file type. Please select a JPEG, PNG, WEBP, MP4, MOV, or WEBM file.');
+                return;
+            }
+
+            selectedFile = file;
+            
+            // Display file info
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            
+            fileInfo.classList.remove('hidden');
+            targetSizeSection.classList.remove('hidden');
+            
+            // Set a suggested target size (50% of original)
+            const suggestedSize = (file.size / (1024 * 1024) * 0.5).toFixed(1);
+            targetSize.value = suggestedSize;
+            
+            validateInputs();
+        }
+
+        // Validate inputs and enable/disable compress button
+        function validateInputs() {
+            if (selectedFile && targetSize.value && parseFloat(targetSize.value) > 0) {
+                compressBtn.classList.remove('hidden');
+                compressBtn.disabled = false;
+            } else {
+                compressBtn.disabled = true;
+            }
+        }
+
+        // Format file size to human-readable format
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // Main compression handler
+        async function handleCompress() {
+            hideError();
+            const targetSizeMB = parseFloat(targetSize.value);
+            const targetSizeBytes = targetSizeMB * 1024 * 1024;
+            
+            // Validate target size
+            if (targetSizeBytes >= selectedFile.size) {
+                showError('Target size must be smaller than the original file size.');
+                return;
+            }
+            
+            if (targetSizeMB < 0.01) {
+                showError('Target size is too small. Please enter a larger value.');
+                return;
+            }
+
+            // Show progress
+            compressBtn.classList.add('hidden');
+            progressSection.classList.remove('hidden');
+            resultsSection.classList.add('hidden');
+            
+            try {
+                if (selectedFile.type.startsWith('image/')) {
+                    await compressImage(selectedFile, targetSizeBytes);
+                } else if (selectedFile.type.startsWith('video/')) {
+                    await compressVideo(selectedFile, targetSizeBytes);
+                }
+                
+                showResults();
+            } catch (error) {
+                showError('Compression failed: ' + error.message);
+                progressSection.classList.add('hidden');
+                compressBtn.classList.remove('hidden');
+            }
+        }
+
+        // Image compression using Canvas API with binary search
+        async function compressImage(file, targetSizeBytes) {
+            progressText.textContent = 'Compressing image...';
+            
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const reader = new FileReader();
+                
+                reader.onload = (e) => {
+                    img.src = e.target.result;
+                };
+                
+                img.onload = async () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // Binary search for optimal quality
+                    let minQuality = 0.1;
+                    let maxQuality = 0.95;
+                    let bestBlob = null;
+                    let iterations = 0;
+                    const maxIterations = 15;
+                    
+                    while (iterations < maxIterations && (maxQuality - minQuality) > 0.01) {
+                        const currentQuality = (minQuality + maxQuality) / 2;
+                        
+                        const blob = await new Promise(res => {
+                            canvas.toBlob(res, 'image/jpeg', currentQuality);
+                        });
+                        
+                        if (blob.size <= targetSizeBytes) {
+                            bestBlob = blob;
+                            minQuality = currentQuality;
+                        } else {
+                            maxQuality = currentQuality;
+                        }
+                        
+                        iterations++;
+                        progressText.textContent = `Optimizing quality... (${iterations}/${maxIterations})`;
+                    }
+                    
+                    // If we couldn't get below target, use the best attempt
+                    if (!bestBlob) {
+                        bestBlob = await new Promise(res => {
+                            canvas.toBlob(res, 'image/jpeg', minQuality);
+                        });
+                    }
+                    
+                    compressedBlob = bestBlob;
+                    resolve();
+                };
+                
+                img.onerror = () => reject(new Error('Failed to load image'));
+                reader.onerror = () => reject(new Error('Failed to read file'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // Video compression using ffmpeg.wasm
+        async function compressVideo(file, targetSizeBytes) {
+            progressText.textContent = 'Loading video processor...';
+            ffmpegLogs.classList.remove('hidden');
+            
+            // Initialize FFmpeg if not already loaded
+            if (!ffmpegLoaded) {
+                const { FFmpeg } = FFmpegWASM;
+                ffmpeg = new FFmpeg();
+                
+                ffmpeg.on('log', ({ message }) => {
+                    ffmpegLogs.textContent += message + '\n';
+                    ffmpegLogs.scrollTop = ffmpegLogs.scrollHeight;
+                });
+                
+                ffmpeg.on('progress', ({ progress }) => {
+                    const percent = Math.round(progress * 100);
+                    progressText.textContent = `Compressing video: ${percent}%`;
+                });
+                
+                await ffmpeg.load({
+                    coreURL: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js',
+                });
+                
+                ffmpegLoaded = true;
+            }
+            
+            progressText.textContent = 'Analyzing video...';
+            
+            // Get video duration
+            const duration = await getVideoDuration(file);
+            
+            // Calculate target bitrate
+            // Formula: target_bitrate (bits/sec) = (target_size_bytes * 8) / duration_seconds
+            // We reserve about 10% for audio and overhead
+            const targetBitrate = Math.floor((targetSizeBytes * 8 * 0.9) / duration);
+            const targetBitrateKbps = Math.floor(targetBitrate / 1000);
+            
+            progressText.textContent = 'Compressing video...';
+            
+            // Write input file to FFmpeg virtual filesystem
+            const inputName = 'input' + getFileExtension(file.name);
+            const outputName = 'output.mp4';
+            
+            await ffmpeg.writeFile(inputName, await fetchFile(file));
+            
+            // Execute FFmpeg command with calculated bitrate
+            await ffmpeg.exec([
+                '-i', inputName,
+                '-b:v', `${targetBitrateKbps}k`,
+                '-maxrate', `${targetBitrateKbps}k`,
+                '-bufsize', `${targetBitrateKbps * 2}k`,
+                '-b:a', '128k',
+                '-movflags', '+faststart',
+                outputName
+            ]);
+            
+            // Read output file
+            const data = await ffmpeg.readFile(outputName);
+            compressedBlob = new Blob([data.buffer], { type: 'video/mp4' });
+            
+            // Clean up
+            await ffmpeg.deleteFile(inputName);
+            await ffmpeg.deleteFile(outputName);
+        }
+
+        // Get video duration
+        function getVideoDuration(file) {
+            return new Promise((resolve, reject) => {
+                const video = document.createElement('video');
+                video.preload = 'metadata';
+                
+                video.onloadedmetadata = () => {
+                    window.URL.revokeObjectURL(video.src);
+                    resolve(video.duration);
+                };
+                
+                video.onerror = () => reject(new Error('Failed to load video'));
+                video.src = URL.createObjectURL(file);
+            });
+        }
+
+        // Helper to fetch file as Uint8Array
+        async function fetchFile(file) {
+            return new Uint8Array(await file.arrayBuffer());
+        }
+
+        // Get file extension
+        function getFileExtension(filename) {
+            return filename.substring(filename.lastIndexOf('.'));
+        }
+
+        // Show results
+        function showResults() {
+            progressSection.classList.add('hidden');
+            resultsSection.classList.remove('hidden');
+            
+            const originalSize = selectedFile.size;
+            const finalSize = compressedBlob.size;
+            const reduction = ((originalSize - finalSize) / originalSize * 100).toFixed(1);
+            
+            compressedSize.textContent = formatFileSize(finalSize);
+            reductionPercent.textContent = `${reduction}%`;
+        }
+
+        // Download handler
+        function handleDownload() {
+            const url = URL.createObjectURL(compressedBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'compressed_' + selectedFile.name.replace(/\.[^/.]+$/, '') + 
+                         (selectedFile.type.startsWith('image/') ? '.jpg' : '.mp4');
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // Reset app
+        function resetApp() {
+            selectedFile = null;
+            compressedBlob = null;
+            fileInput.value = '';
+            targetSize.value = '';
+            
+            fileInfo.classList.add('hidden');
+            targetSizeSection.classList.add('hidden');
+            compressBtn.classList.add('hidden');
+            progressSection.classList.add('hidden');
+            resultsSection.classList.add('hidden');
+            ffmpegLogs.classList.add('hidden');
+            ffmpegLogs.textContent = '';
+            
+            hideError();
+        }
+
+        // Error handling
+        function showError(message) {
+            errorText.textContent = message;
+            errorSection.classList.remove('hidden');
+        }
+
+        function hideError() {
+            errorSection.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
